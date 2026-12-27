@@ -1,0 +1,11 @@
+*.ulf
+*.keystore
+*.jks
+.env*
+Tifon/Raw/
+Tifon/Library/
+Tifon/Temp/
+Tifon/Logs/
+Tifon/Build/
+Tifon/.cache-puerto/
+Tifon/Assets/PuertoGen/
