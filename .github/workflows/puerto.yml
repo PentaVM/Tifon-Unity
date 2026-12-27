@@ -1,0 +1,69 @@
+name: Puerto URP Android
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/puerto.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: puerto-android
+  cancel-in-progress: false
+jobs:
+  apk:
+    if: github.event.repository.private && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Comprobar configuración sin imprimir secretos
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=0
+          for key in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Falta $key en los secretos de Actions"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Preparar recursos de Puerto
+        run: |
+          work="$RUNNER_TEMP/conversor"
+          mkdir -p "$work"
+          curl -fsSL --retry 3 -o "$work/godot.zip" "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $work/godot.zip" | sha256sum --check
+          unzip -q "$work/godot.zip" -d "$work"
+          export GODOT="$work/Godot_v4.8-stable_linux.x86_64"
+          chmod +x "$GODOT"
+          python3 Tifon/Puente/preparar.py
+      - name: Unity 6 URP Android ARM64
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: Tifon
+          unityVersion: 6000.0.62f1
+          targetPlatform: Android
+          customImage: unityci/editor:ubuntu-6000.0.62f1-android-3@sha256:ee65b0746cd73355eb52cc471486b55e7dba59c2e2c7d015410c15120caf5231
+          buildMethod: PuertoBuild.Android
+          versioning: None
+          allowDirtyBuild: true
+      - name: Verificar salida
+        run: |
+          test -s Tifon/Build/Tifon_Puerto_URP.apk
+          unzip -tq Tifon/Build/Tifon_Puerto_URP.apk
+          unzip -Z1 Tifon/Build/Tifon_Puerto_URP.apk | grep '^lib/arm64-v8a/libunity.so$'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tifon-Puerto-Android
+          path: Tifon/Build/Tifon_Puerto_URP.apk
+          if-no-files-found: error
+          retention-days: 7
